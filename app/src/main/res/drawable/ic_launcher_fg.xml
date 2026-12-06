@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- photo frame -->
+    <path android:strokeColor="#FFC94A" android:strokeWidth="3"
+        android:pathData="M30,36 h40 a4,4 0 0 1 4,4 v32 a4,4 0 0 1 -4,4 h-40 a4,4 0 0 1 -4,-4 v-32 a4,4 0 0 1 4,-4 z" />
+    <!-- glow halo -->
+    <path android:fillColor="#5500E5FF"
+        android:pathData="M54,22 a12,12 0 1 1 -0.01,0 z M34,86 c0,-16 9,-26 20,-26 c11,0 20,10 20,26 z" />
+    <!-- person popping out -->
+    <path android:fillColor="#00E5FF"
+        android:pathData="M54,26 a8,8 0 1 1 -0.01,0 z M38,84 c0,-13 7,-21 16,-21 c9,0 16,8 16,21 z" />
+</vector>

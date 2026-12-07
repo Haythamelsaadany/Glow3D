@@ -1,0 +1,8 @@
+<resources>
+    <color name="bg">#0A0A12</color>
+    <color name="panel">#151522</color>
+    <color name="neon">#00E5FF</color>
+    <color name="gold">#FFC94A</color>
+    <color name="text">#F2F2F7</color>
+    <color name="muted">#8A8AA0</color>
+</resources>

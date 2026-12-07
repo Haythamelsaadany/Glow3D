@@ -12,9 +12,8 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 class CutResult(val foreground: Bitmap, val subjects: List<Bitmap>)
 
 /**
- * Cuts the people out of the photo, on the phone itself.
- * 1st try: ML Kit Subject Segmentation (best quality, separates each person).
- * Fallback: ML Kit Selfie Segmentation (built into the app, works offline always).
+ * Step 1: everybody together, exactly like version 1 (foreground only).
+ * Step 2: a SEPARATE request for each person alone (for "choose person").
  */
 object PersonCutter {
 
@@ -22,6 +21,27 @@ object PersonCutter {
         try {
             val options = SubjectSegmenterOptions.Builder()
                 .enableForegroundBitmap()
+                .build()
+            val segmenter = SubjectSegmentation.getClient(options)
+            segmenter.process(InputImage.fromBitmap(photo, 0))
+                .addOnSuccessListener { result ->
+                    val fg = result.foregroundBitmap
+                    if (fg != null && hasContent(fg)) {
+                        val copy = fg.copy(Bitmap.Config.ARGB_8888, true)
+                        splitPeople(photo) { list -> onDone(CutResult(copy, list), null) }
+                    } else {
+                        selfie(photo, onDone)
+                    }
+                }
+                .addOnFailureListener { selfie(photo, onDone) }
+        } catch (e: Throwable) {
+            selfie(photo, onDone)
+        }
+    }
+
+    private fun splitPeople(photo: Bitmap, onDone: (List<Bitmap>) -> Unit) {
+        try {
+            val options = SubjectSegmenterOptions.Builder()
                 .enableMultipleSubjects(
                     SubjectSegmenterOptions.SubjectResultOptions.Builder()
                         .enableSubjectBitmap()
@@ -31,29 +51,22 @@ object PersonCutter {
             val segmenter = SubjectSegmentation.getClient(options)
             segmenter.process(InputImage.fromBitmap(photo, 0))
                 .addOnSuccessListener { result ->
-                    val fgRaw = result.foregroundBitmap
-                    if (fgRaw != null && hasContent(fgRaw)) {
-                        // copy everything NOW: ML Kit reuses its bitmaps after this callback returns
-                        val fg = fgRaw.copy(Bitmap.Config.ARGB_8888, true)
-                        val list = ArrayList<Bitmap>()
-                        try {
-                            for (s in result.subjects) {
-                                val b = s.bitmap ?: continue
-                                val full = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
-                                Canvas(full).drawBitmap(b, s.startX.toFloat(), s.startY.toFloat(), null)
-                                list.add(full)
-                            }
-                        } catch (e: Throwable) {
-                            list.clear()
+                    val list = ArrayList<Bitmap>()
+                    try {
+                        for (s in result.subjects) {
+                            val b = s.bitmap ?: continue
+                            val full = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
+                            Canvas(full).drawBitmap(b, s.startX.toFloat(), s.startY.toFloat(), null)
+                            list.add(full)
                         }
-                        Thread { onDone(CutResult(fg, list), null) }.start()
-                    } else {
-                        selfie(photo, onDone)
+                    } catch (e: Throwable) {
+                        list.clear()
                     }
+                    onDone(list)
                 }
-                .addOnFailureListener { selfie(photo, onDone) }
+                .addOnFailureListener { onDone(emptyList()) }
         } catch (e: Throwable) {
-            selfie(photo, onDone)
+            onDone(emptyList())
         }
     }
 
@@ -65,7 +78,6 @@ object PersonCutter {
             val segmenter = Segmentation.getClient(options)
             segmenter.process(InputImage.fromBitmap(photo, 0))
                 .addOnSuccessListener { mask ->
-                    // read the mask NOW, before ML Kit reuses its memory
                     val mw = mask.width
                     val mh = mask.height
                     val buffer = mask.buffer
@@ -85,7 +97,6 @@ object PersonCutter {
     }
 
     private fun applyMask(photo: Bitmap, conf: FloatArray, mw: Int, mh: Int): Bitmap? {
-
         val w = photo.width
         val h = photo.height
         val pixels = IntArray(w * h)
@@ -96,7 +107,6 @@ object PersonCutter {
             for (x in 0 until w) {
                 val mx = (x * mw / w).coerceIn(0, mw - 1)
                 val c = conf[my * mw + mx]
-                // soft edge between 0.35 and 0.65
                 val a = (((c - 0.35f) / 0.3f).coerceIn(0f, 1f) * 255f).toInt()
                 if (a > 128) visible++
                 val i = y * w + x

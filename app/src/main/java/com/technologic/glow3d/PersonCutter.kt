@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.SegmentationMask
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
@@ -32,22 +31,22 @@ object PersonCutter {
             val segmenter = SubjectSegmentation.getClient(options)
             segmenter.process(InputImage.fromBitmap(photo, 0))
                 .addOnSuccessListener { result ->
-                    val fg = result.foregroundBitmap
-                    if (fg != null && hasContent(fg)) {
-                        Thread {
-                            val list = ArrayList<Bitmap>()
-                            try {
-                                for (s in result.subjects) {
-                                    val b = s.bitmap ?: continue
-                                    val full = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
-                                    Canvas(full).drawBitmap(b, s.startX.toFloat(), s.startY.toFloat(), null)
-                                    list.add(full)
-                                }
-                            } catch (e: Throwable) {
-                                list.clear()
+                    val fgRaw = result.foregroundBitmap
+                    if (fgRaw != null && hasContent(fgRaw)) {
+                        // copy everything NOW: ML Kit reuses its bitmaps after this callback returns
+                        val fg = fgRaw.copy(Bitmap.Config.ARGB_8888, true)
+                        val list = ArrayList<Bitmap>()
+                        try {
+                            for (s in result.subjects) {
+                                val b = s.bitmap ?: continue
+                                val full = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
+                                Canvas(full).drawBitmap(b, s.startX.toFloat(), s.startY.toFloat(), null)
+                                list.add(full)
                             }
-                            onDone(CutResult(fg.copy(Bitmap.Config.ARGB_8888, true), list), null)
-                        }.start()
+                        } catch (e: Throwable) {
+                            list.clear()
+                        }
+                        Thread { onDone(CutResult(fg, list), null) }.start()
                     } else {
                         selfie(photo, onDone)
                     }
@@ -66,8 +65,15 @@ object PersonCutter {
             val segmenter = Segmentation.getClient(options)
             segmenter.process(InputImage.fromBitmap(photo, 0))
                 .addOnSuccessListener { mask ->
+                    // read the mask NOW, before ML Kit reuses its memory
+                    val mw = mask.width
+                    val mh = mask.height
+                    val buffer = mask.buffer
+                    buffer.rewind()
+                    val conf = FloatArray(mw * mh)
+                    buffer.asFloatBuffer().get(conf)
                     Thread {
-                        val fg = applyMask(photo, mask)
+                        val fg = applyMask(photo, conf, mw, mh)
                         if (fg == null) onDone(null, "مش لاقي أشخاص واضحين في الصورة")
                         else onDone(CutResult(fg, emptyList()), null)
                     }.start()
@@ -78,13 +84,7 @@ object PersonCutter {
         }
     }
 
-    private fun applyMask(photo: Bitmap, mask: SegmentationMask): Bitmap? {
-        val mw = mask.width
-        val mh = mask.height
-        val buffer = mask.buffer
-        buffer.rewind()
-        val conf = FloatArray(mw * mh)
-        buffer.asFloatBuffer().get(conf)
+    private fun applyMask(photo: Bitmap, conf: FloatArray, mw: Int, mh: Int): Bitmap? {
 
         val w = photo.width
         val h = photo.height

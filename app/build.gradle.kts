@@ -11,13 +11,36 @@ android {
         applicationId = "com.technologic.glow3d"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
+        // only real phone CPUs -> much smaller APK
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    // fixed signature so every new version installs over the old one
+    signingConfigs {
+        create("technologic") {
+            storeFile = file("glow3d.jks")
+            storePassword = "technologic3d"
+            keyAlias = "glow3d"
+            keyPassword = "technologic3d"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("technologic")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("technologic")
         }
     }
     compileOptions {

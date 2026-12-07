@@ -10,7 +10,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.File
 
-/** Gives WhatsApp the sticker pack (same contract as WhatsApp's official sample). */
+/** Gives WhatsApp the sticker packs (same contract as WhatsApp's official sample). */
 class StickerContentProvider : ContentProvider() {
 
     private val matcher = UriMatcher(UriMatcher.NO_MATCH).apply {
@@ -28,11 +28,15 @@ class StickerContentProvider : ContentProvider() {
     ): Cursor? {
         val ctx = context ?: return null
         return when (matcher.match(uri)) {
-            METADATA_ALL, METADATA_ONE -> packCursor(uri)
+            METADATA_ALL -> packCursor(uri, StickerPack.values().filter { it.count(ctx) > 0 })
+            METADATA_ONE -> packCursor(uri, listOfNotNull(StickerPack.byId(uri.lastPathSegment)))
             STICKERS -> {
                 val c = MatrixCursor(arrayOf("sticker_file_name", "sticker_emoji", "sticker_accessibility_text"))
-                for (f in StickerStore.stickerFiles(ctx)) {
-                    c.addRow(arrayOf<Any>(f.name, "✨,😎", "Glow 3D sticker"))
+                val pack = StickerPack.byId(uri.lastPathSegment)
+                if (pack != null) {
+                    for (f in pack.files(ctx)) {
+                        c.addRow(arrayOf<Any>(f.name, "✨,😎", "Glow 3D sticker"))
+                    }
                 }
                 c.setNotificationUri(ctx.contentResolver, uri)
                 c
@@ -41,7 +45,7 @@ class StickerContentProvider : ContentProvider() {
         }
     }
 
-    private fun packCursor(uri: Uri): Cursor {
+    private fun packCursor(uri: Uri, packs: List<StickerPack>): Cursor {
         val ctx = context!!
         val c = MatrixCursor(
             arrayOf(
@@ -60,18 +64,20 @@ class StickerContentProvider : ContentProvider() {
                 "animated_sticker_pack"
             )
         )
-        c.addRow(
-            arrayOf<Any>(
-                StickerStore.PACK_ID,
-                StickerStore.PACK_NAME,
-                StickerStore.PUBLISHER,
-                StickerStore.TRAY_FILE,
-                "", "", "", "", "", "",
-                StickerStore.dataVersion(ctx),
-                0,
-                0
+        for (p in packs) {
+            c.addRow(
+                arrayOf<Any>(
+                    p.id,
+                    p.title,
+                    StickerStore.PUBLISHER,
+                    StickerStore.TRAY_FILE,
+                    "", "", "", "", "", "",
+                    StickerStore.dataVersion(ctx, p),
+                    0,
+                    if (p.animated) 1 else 0
+                )
             )
-        )
+        }
         c.setNotificationUri(ctx.contentResolver, uri)
         return c
     }
@@ -81,9 +87,10 @@ class StickerContentProvider : ContentProvider() {
         if (matcher.match(uri) != ASSET) return null
         val segs = uri.pathSegments
         if (segs.size != 3) return null
+        val pack = StickerPack.byId(segs[1]) ?: return null
         val name = segs[2]
         if (name.contains("/") || name.contains("..")) return null
-        val f = File(StickerStore.dir(ctx), name)
+        val f = File(pack.dir(ctx), name)
         if (!f.exists()) return null
         val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
         return AssetFileDescriptor(pfd, 0, AssetFileDescriptor.UNKNOWN_LENGTH)

@@ -4,38 +4,55 @@
     android:layout_height="match_parent"
     android:background="@color/bg"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:paddingStart="10dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="6dp">
 
+    <!-- header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
+        android:layoutDirection="ltr"
         android:orientation="horizontal">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Glow 3D"
-            android:textColor="@color/neon"
-            android:textSize="26sp"
-            android:textStyle="bold"
-            android:shadowColor="@color/neon"
-            android:shadowRadius="14" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:shadowColor="@color/neon"
+            android:shadowRadius="14"
+            android:text="Glow 3D"
+            android:textColor="@color/neon"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:text="by Techno Logic"
             android:textColor="@color/gold"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnAbout"
+            android:layout_width="44dp"
+            android:layout_height="40dp"
+            android:background="@drawable/btn_bg"
+            android:minWidth="0dp"
+            android:text="ⓘ"
+            android:textColor="@color/gold"
+            android:textSize="18sp" />
     </LinearLayout>
 
+    <!-- preview -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="6dp"
         android:layout_weight="1">
 
         <com.technologic.glow3d.Glow3DView
@@ -52,6 +69,19 @@
             android:text="اختار صورة فيها أشخاص&#10;والبرنامج هيطلّعهم منوّرين وبارزين ثري دي ✨&#10;&#10;حرّك الموبايل يمين وشمال وشوف الحركة"
             android:textColor="@color/muted"
             android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/selectHint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/btn_bg"
+            android:padding="8dp"
+            android:text="👆 المس الشخص اللي عايزه يتنوّر"
+            android:textColor="@color/neon"
+            android:textSize="14sp"
+            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/busy"
@@ -80,27 +110,31 @@
         </LinearLayout>
     </FrameLayout>
 
-    <HorizontalScrollView
+    <!-- tabs -->
+    <LinearLayout
+        android:id="@+id/tabs"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:scrollbars="none">
+        android:layout_height="44dp"
+        android:orientation="horizontal" />
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+    <!-- current panel -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="176dp"
+        android:layout_marginTop="6dp"
+        android:fillViewport="true">
 
-            <Button android:id="@+id/styleNeon" style="@style/StyleChip" android:text="💎 نيون" />
-            <Button android:id="@+id/styleGold" style="@style/StyleChip" android:text="👑 ذهبي" />
-            <Button android:id="@+id/styleSoft" style="@style/StyleChip" android:text="☁️ ناعم" />
-            <Button android:id="@+id/stylePop" style="@style/StyleChip" android:text="🖼️ خروج من الإطار" />
-        </LinearLayout>
-    </HorizontalScrollView>
+        <FrameLayout
+            android:id="@+id/panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </ScrollView>
 
+    <!-- main actions -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:orientation="horizontal">
 
         <Button
@@ -110,17 +144,18 @@
             android:text="📷 اختار صورة"
             android:textColor="#1A1200" />
 
-        <Button android:id="@+id/btnSave" style="@style/ActionBtn" android:text="💾 حفظ صورة" />
+        <Button
+            android:id="@+id/btnPerson"
+            style="@style/ActionBtn"
+            android:text="👤 اختار شخص" />
     </LinearLayout>
 
-    <LinearLayout
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:orientation="horizontal">
-
-        <Button android:id="@+id/btnGif" style="@style/ActionBtn" android:text="🎞️ GIF" />
-        <Button android:id="@+id/btnSticker" style="@style/ActionBtn" android:text="🏷️ استيكر" />
-        <Button android:id="@+id/btnWhatsApp" style="@style/ActionBtn" android:text="واتساب" />
-    </LinearLayout>
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="© Techno Logic — Haytham Elsaadany — 01223999366"
+        android:textColor="@color/muted"
+        android:textSize="11sp" />
 </LinearLayout>

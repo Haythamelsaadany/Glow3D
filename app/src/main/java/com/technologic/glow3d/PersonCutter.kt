@@ -1,6 +1,7 @@
 package com.technologic.glow3d
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.SegmentationMask
@@ -8,24 +9,45 @@ import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 
+/** All people together + each person alone (full photo size, transparent background). */
+class CutResult(val foreground: Bitmap, val subjects: List<Bitmap>)
+
 /**
- * Cuts the people out of the photo (transparent background), on the phone itself.
- * 1st try: ML Kit Subject Segmentation (best quality).
+ * Cuts the people out of the photo, on the phone itself.
+ * 1st try: ML Kit Subject Segmentation (best quality, separates each person).
  * Fallback: ML Kit Selfie Segmentation (built into the app, works offline always).
  */
 object PersonCutter {
 
-    fun cut(photo: Bitmap, onDone: (Bitmap?, String?) -> Unit) {
+    fun cut(photo: Bitmap, onDone: (CutResult?, String?) -> Unit) {
         try {
             val options = SubjectSegmenterOptions.Builder()
                 .enableForegroundBitmap()
+                .enableMultipleSubjects(
+                    SubjectSegmenterOptions.SubjectResultOptions.Builder()
+                        .enableSubjectBitmap()
+                        .build()
+                )
                 .build()
             val segmenter = SubjectSegmentation.getClient(options)
             segmenter.process(InputImage.fromBitmap(photo, 0))
                 .addOnSuccessListener { result ->
                     val fg = result.foregroundBitmap
                     if (fg != null && hasContent(fg)) {
-                        onDone(fg.copy(Bitmap.Config.ARGB_8888, true), null)
+                        Thread {
+                            val list = ArrayList<Bitmap>()
+                            try {
+                                for (s in result.subjects) {
+                                    val b = s.bitmap ?: continue
+                                    val full = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
+                                    Canvas(full).drawBitmap(b, s.startX.toFloat(), s.startY.toFloat(), null)
+                                    list.add(full)
+                                }
+                            } catch (e: Throwable) {
+                                list.clear()
+                            }
+                            onDone(CutResult(fg.copy(Bitmap.Config.ARGB_8888, true), list), null)
+                        }.start()
                     } else {
                         selfie(photo, onDone)
                     }
@@ -36,7 +58,7 @@ object PersonCutter {
         }
     }
 
-    private fun selfie(photo: Bitmap, onDone: (Bitmap?, String?) -> Unit) {
+    private fun selfie(photo: Bitmap, onDone: (CutResult?, String?) -> Unit) {
         try {
             val options = SelfieSegmenterOptions.Builder()
                 .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
@@ -46,7 +68,8 @@ object PersonCutter {
                 .addOnSuccessListener { mask ->
                     Thread {
                         val fg = applyMask(photo, mask)
-                        onDone(fg, if (fg == null) "مش لاقي أشخاص واضحين في الصورة" else null)
+                        if (fg == null) onDone(null, "مش لاقي أشخاص واضحين في الصورة")
+                        else onDone(CutResult(fg, emptyList()), null)
                     }.start()
                 }
                 .addOnFailureListener { e -> onDone(null, e.message ?: "حصل خطأ في تحديد الأشخاص") }

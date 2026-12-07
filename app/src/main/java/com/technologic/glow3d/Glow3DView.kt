@@ -11,6 +11,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 /** Shows the 3D effect live; moves with the phone tilt or with the finger. */
@@ -25,6 +26,9 @@ class Glow3DView @JvmOverloads constructor(
             invalidate()
         }
 
+    /** When set, a tap calls this with the tapped point in photo pixels (to choose a person). */
+    var onTapPhoto: ((Float, Float) -> Unit)? = null
+
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private var baseX = 0f
     private var baseY = 0f
@@ -37,6 +41,7 @@ class Glow3DView @JvmOverloads constructor(
     private var touching = false
     private var touchStartX = 0f
     private var touchStartY = 0f
+    private var moved = false
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -69,15 +74,17 @@ class Glow3DView @JvmOverloads constructor(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (renderer == null) return false
+        val r = renderer ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
+                moved = false
                 touchStartX = event.x
                 touchStartY = event.y
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (abs(event.x - touchStartX) > 20f || abs(event.y - touchStartY) > 20f) moved = true
                 targetX = ((event.x - touchStartX) / (width * 0.35f)).coerceIn(-1f, 1f)
                 targetY = ((event.y - touchStartY) / (height * 0.35f)).coerceIn(-1f, 1f)
             }
@@ -85,6 +92,11 @@ class Glow3DView @JvmOverloads constructor(
                 touching = false
                 targetX = 0f
                 targetY = 0f
+                val tap = onTapPhoto
+                if (event.actionMasked == MotionEvent.ACTION_UP && !moved && tap != null) {
+                    val t = r.personTransform(width.toFloat(), height.toFloat(), 0f, 0f, false)
+                    tap((event.x - t[1]) / t[0], (event.y - t[2]) / t[0])
+                }
             }
         }
         return true

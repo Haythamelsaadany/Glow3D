@@ -13,10 +13,6 @@ android {
         targetSdk = 34
         versionCode = 2
         versionName = "2.0"
-        // only real phone CPUs -> much smaller APK
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
     }
 
     // fixed signature so every new version installs over the old one
@@ -32,14 +28,10 @@ android {
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("technologic")
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("technologic")
         }
     }

@@ -114,23 +114,48 @@ enum class Backdrop(val label: String) {
                 p.shader = null
             }
             ZAMALEK -> {
-                p.color = Color.rgb(200, 15, 35)
+                // white jersey with two red stripes, light rays, red glow, sparkles
+                p.shader = LinearGradient(0f, 0f, 0f, fh, Color.rgb(255, 255, 255), Color.rgb(228, 228, 230), Shader.TileMode.CLAMP)
                 c.drawRect(0f, 0f, fw, fh, p)
-                p.color = Color.WHITE
-                val cx = fw / 2f
-                val cy = fh * 0.4f
-                val rays = 18
-                for (i in 0 until rays step 2) {
-                    val a0 = i * 2.0 * Math.PI / rays
-                    val a1 = (i + 1) * 2.0 * Math.PI / rays
-                    val path = Path()
-                    path.moveTo(cx, cy)
-                    path.lineTo(cx + (cos(a0) * u * 2).toFloat(), cy + (sin(a0) * u * 2).toFloat())
-                    path.lineTo(cx + (cos(a1) * u * 2).toFloat(), cy + (sin(a1) * u * 2).toFloat())
-                    path.close()
-                    c.drawPath(path, p)
+                p.shader = null
+                p.color = Color.argb(90, 255, 255, 255)
+                val rx = fw / 2f
+                val ry = -fh * 0.1f
+                for (i in 0 until 36 step 2) {
+                    val a0 = Math.PI * i / 36
+                    val a1 = Math.PI * (i + 1) / 36
+                    val ray = Path()
+                    ray.moveTo(rx, ry)
+                    ray.lineTo(rx + (cos(a0) * u * 3).toFloat(), ry + (sin(a0) * u * 3).toFloat())
+                    ray.lineTo(rx + (cos(a1) * u * 3).toFloat(), ry + (sin(a1) * u * 3).toFloat())
+                    ray.close()
+                    c.drawPath(ray, p)
                 }
-                p.shader = RadialGradient(cx, cy, u * 0.8f, Color.argb(0, 0, 0, 0), Color.argb(170, 40, 0, 5), Shader.TileMode.CLAMP)
+                p.color = Color.rgb(205, 18, 36)
+                val tilt = fh * 0.04f
+                for (top in floatArrayOf(fh * 0.36f, fh * 0.47f)) {
+                    val bh = fh * 0.075f
+                    val band = Path()
+                    band.moveTo(0f, top + tilt)
+                    band.lineTo(fw, top - tilt)
+                    band.lineTo(fw, top - tilt + bh)
+                    band.lineTo(0f, top + tilt + bh)
+                    band.close()
+                    c.drawPath(band, p)
+                }
+                p.shader = RadialGradient(fw / 2f, fh * 1.07f, fw * 0.95f, Color.argb(170, 200, 15, 30), Color.argb(0, 200, 15, 30), Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, fw, fh, p)
+                p.shader = null
+                repeat(70) {
+                    val r = u * (0.002f + rnd.nextFloat() * 0.005f)
+                    p.color = if (rnd.nextFloat() < 0.6f) Color.argb(200, 255, 255, 255) else Color.argb(200, 230, 30, 50)
+                    c.drawCircle(rnd.nextFloat() * fw, rnd.nextFloat() * fh, r, p)
+                }
+                p.shader = RadialGradient(
+                    fw / 2f, fh / 2f, u * 0.75f,
+                    intArrayOf(Color.argb(0, 60, 0, 8), Color.argb(0, 60, 0, 8), Color.argb(150, 60, 0, 8)),
+                    floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+                )
                 c.drawRect(0f, 0f, fw, fh, p)
                 p.shader = null
             }

@@ -69,14 +69,14 @@ object VideoMaker {
         progress(5)
 
         // ---------- video ----------
-        val maxSide = 720
+        val maxSide = 1080
         val sc = maxSide.toFloat() / max(renderer.width, renderer.height)
         val w = max(16, ((renderer.width * sc).toInt() / 16) * 16)
         val h = max(16, ((renderer.height * sc).toInt() / 16) * 16)
 
         val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
         fmt.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-        fmt.setInteger(MediaFormat.KEY_BIT_RATE, 6_000_000)
+        fmt.setInteger(MediaFormat.KEY_BIT_RATE, 12_000_000)
         fmt.setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
         fmt.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
 

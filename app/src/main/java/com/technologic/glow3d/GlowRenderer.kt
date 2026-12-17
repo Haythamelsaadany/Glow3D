@@ -78,7 +78,7 @@ class EffectSettings {
     var intensity = 0.8f   // 0 .. 1.5
     var halo = 0.35f       // 0 .. 1
     var depth = 1f         // 0 .. 2
-    var bgBright = 0.62f   // 0.15 .. 1
+    var bgBright = 0.88f   // 0.15 .. 1
     var popOut = false
     var particles = ParticleType.NONE
     var backdrop: Bitmap? = null   // replaces the photo background when set
@@ -131,8 +131,7 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
     init {
         val size = max(width, height).toFloat()
 
-        // --- background: soft blur, and the person's old place filled with a heavy blur
-        val mild = blurApprox(original, 3)
+        // --- background: full sharpness, and the person's old place filled with a heavy blur
         val heavy = blurApprox(original, 16)
         val holeOff = IntArray(2)
         val holeMask = foreground.extractAlpha(
@@ -144,9 +143,9 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
             holeMask, holeOff[0].toFloat(), holeOff[1].toFloat(),
             Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         )
-        background = mild.copy(Bitmap.Config.ARGB_8888, true)
+        background = original.copy(Bitmap.Config.ARGB_8888, true)
         Canvas(background).drawBitmap(holeLayer, 0f, 0f, null)
-        mild.recycle(); heavy.recycle(); holeLayer.recycle(); holeMask.recycle()
+        heavy.recycle(); holeLayer.recycle(); holeMask.recycle()
 
         // --- the person: brighter, more contrast, more color
         personEnhanced = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -167,6 +166,7 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
             foreground, 0f, 0f,
             Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(cm) }
         )
+        sharpen(personEnhanced, 0.7f)
 
         // --- glow (wide) and rim light (tight)
         glowAlpha = foreground.extractAlpha(
@@ -229,7 +229,18 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
         if (bgPaintBright != s.bgBright) {
             bgPaintBright = s.bgBright
             val b = s.bgBright
-            bgPaint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(b, b, b * 1.04f, 1f) })
+            // brightness + a little more color and contrast so the background is not dull
+            val m = ColorMatrix().apply { setSaturation(1.15f) }
+            val k = 1.06f
+            val off = (1f - k) * 128f
+            m.postConcat(ColorMatrix(floatArrayOf(
+                k, 0f, 0f, 0f, off,
+                0f, k, 0f, 0f, off,
+                0f, 0f, k, 0f, off,
+                0f, 0f, 0f, 1f, 0f
+            )))
+            m.postConcat(ColorMatrix().apply { setScale(b, b, b, 1f) })
+            bgPaint.colorFilter = ColorMatrixColorFilter(m)
         }
 
         // 1) background (moves the opposite way, slightly zoomed so edges never show)
@@ -431,6 +442,28 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
         Color.argb(a.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
     companion object {
+        /** Unsharp mask (crisper details). Only fully visible pixels are changed. */
+        fun sharpen(bmp: Bitmap, amount: Float) {
+            val w = bmp.width
+            val h = bmp.height
+            val soft = blurApprox(bmp, 2)
+            val a = IntArray(w * h)
+            val b = IntArray(w * h)
+            bmp.getPixels(a, 0, w, 0, 0, w, h)
+            soft.getPixels(b, 0, w, 0, 0, w, h)
+            soft.recycle()
+            for (i in a.indices) {
+                val p = a[i]
+                if ((p ushr 24) != 255) continue
+                val q = b[i]
+                val r = (((p shr 16) and 255) + amount * (((p shr 16) and 255) - ((q shr 16) and 255))).toInt().coerceIn(0, 255)
+                val g = (((p shr 8) and 255) + amount * (((p shr 8) and 255) - ((q shr 8) and 255))).toInt().coerceIn(0, 255)
+                val bl = ((p and 255) + amount * ((p and 255) - (q and 255))).toInt().coerceIn(0, 255)
+                a[i] = (255 shl 24) or (r shl 16) or (g shl 8) or bl
+            }
+            bmp.setPixels(a, 0, w, 0, 0, w, h)
+        }
+
         /** Cheap blur: shrink in steps then grow back with filtering. */
         fun blurApprox(src: Bitmap, factor: Int): Bitmap {
             var cur = src

@@ -391,7 +391,7 @@ class MainActivity : AppCompatActivity() {
         showBusy("بحدد الأشخاص في الصورة...")
         worker.execute {
             val p = try {
-                decode(uri, 1600)
+                decode(uri, MAX_PHOTO)
             } catch (e: Throwable) {
                 null
             }
@@ -528,7 +528,7 @@ class MainActivity : AppCompatActivity() {
         currentBackdrop = Backdrop.GALLERY
         showBusy("بجهّز الخلفية...")
         worker.execute {
-            val b = try { decode(uri, 1600) } catch (e: Throwable) { null }
+            val b = try { decode(uri, MAX_PHOTO) } catch (e: Throwable) { null }
             runOnUiThread {
                 showBusy(null)
                 if (b == null) toast("مش قادر أفتح الصورة دي") else settings.backdrop = b
@@ -544,7 +544,7 @@ class MainActivity : AppCompatActivity() {
         showBusy("بحفظ الصورة...")
         worker.execute {
             val uri = try {
-                val bmp = r.renderBitmap(1600, 0f, 0f, 0.3f)
+                val bmp = r.renderBitmap(max(r.width, r.height), 0f, 0f, 0.3f)
                 saveToGallery("Glow3D_${System.currentTimeMillis()}.png", "image/png", false) {
                     bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
@@ -785,8 +785,8 @@ class MainActivity : AppCompatActivity() {
                 showBusy("بحط الخلفية...")
                 worker.execute {
                     val ok = try {
-                        val dm = resources.displayMetrics
-                        val bmp = r.renderSized(dm.widthPixels, dm.heightPixels, true, 0.3f)
+                        val size = realScreenSize()
+                        val bmp = r.renderSized(size.first, size.second, true, 0.3f)
                         WallpaperManager.getInstance(this).setBitmap(bmp, null, true, flags)
                         true
                     } catch (e: Throwable) {
@@ -803,6 +803,24 @@ class MainActivity : AppCompatActivity() {
 
     // ======================================================================
     // helpers
+
+    /** Full physical screen size in pixels (including status & navigation bars). */
+    private fun realScreenSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val b = windowManager.currentWindowMetrics.bounds
+            Pair(b.width(), b.height())
+        } else {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.getRealMetrics(m)
+            Pair(m.widthPixels, m.heightPixels)
+        }
+    }
+
+    companion object {
+        /** Photos are kept up to this size (longest side) for sharp results. */
+        const val MAX_PHOTO = 2600
+    }
 
     private fun saveToGallery(name: String, mime: String, video: Boolean, write: (OutputStream) -> Unit): Uri? {
         val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI

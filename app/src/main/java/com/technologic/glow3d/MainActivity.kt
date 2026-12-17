@@ -178,7 +178,7 @@ class MainActivity : AppCompatActivity() {
     // ======================================================================
     // tabs
 
-    private val tabNames = listOf("🎨 ستايل", "🎚️ تحكم", "🌄 خلفية", "✨ مؤثرات", "💾 حفظ")
+    private val tabNames = listOf("🎨 ستايل", "🎚️ تحكم", "🛠️ تعديل", "🌄 خلفية", "✨ مؤثرات", "💾 حفظ")
     private val tabButtons = ArrayList<Button>()
 
     private fun buildTabs() {
@@ -211,8 +211,9 @@ class MainActivity : AppCompatActivity() {
             when (i) {
                 0 -> stylePanel()
                 1 -> controlPanel()
-                2 -> backdropPanel()
-                3 -> particlePanel()
+                2 -> adjustPanel()
+                3 -> backdropPanel()
+                4 -> particlePanel()
                 else -> savePanel()
             }
         )
@@ -256,6 +257,23 @@ class MainActivity : AppCompatActivity() {
             slider("🧊 عمق الـ 3D", settings.depth, 0f, 2f) { settings.depth = it },
             slider("🌗 إضاءة الخلفية", settings.bgBright, 0.15f, 1f) { settings.bgBright = it },
             chipRow(listOf(pop))
+        )
+    }
+
+    private fun adjustPanel(): View {
+        val reset = chip("↺ رجّع الأصلي") {
+            settings.resetAdjustments()
+            showTab(2)
+        }
+        return column(
+            slider("☀️ السطوع", settings.brightness, -0.4f, 0.4f) { settings.brightness = it },
+            slider("◐ التباين", settings.contrast, 0.6f, 1.6f) { settings.contrast = it },
+            slider("🎨 تشبّع الألوان", settings.saturation, 0f, 2f) { settings.saturation = it },
+            slider("🌡️ دفء الألوان (أزرق ← برتقالي)", settings.warmth, -1f, 1f) { settings.warmth = it },
+            slider("🌫️ تغبيش الخلفية (بورتريه)", settings.bgBlur, 0f, 1f) { settings.bgBlur = it },
+            slider("🔲 تعتيم الأطراف", settings.vignette, 0f, 1f) { settings.vignette = it },
+            slider("🌗 إضاءة الخلفية", settings.bgBright, 0.15f, 1f) { settings.bgBright = it },
+            chipRow(listOf(reset))
         )
     }
 
@@ -326,7 +344,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshSaveTab() {
-        if (currentTab == 4) showTab(4)
+        if (currentTab == 5) showTab(5)
     }
 
     // ======================================================================
@@ -544,7 +562,7 @@ class MainActivity : AppCompatActivity() {
         showBusy("بحفظ الصورة...")
         worker.execute {
             val uri = try {
-                val bmp = r.renderBitmap(max(r.width, r.height), 0f, 0f, 0.3f)
+                val bmp = r.renderBitmap(max(r.width, r.height), 0f, 0f, STILL_PHASE)
                 saveToGallery("Glow3D_${System.currentTimeMillis()}.png", "image/png", false) {
                     bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
@@ -772,22 +790,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setStaticWallpaper() {
+        needPhoto() ?: return
+        val modes = arrayOf(
+            "📱 ملء الشاشة (الصورة تتكبّر وتملى الشاشة)",
+            "🖼️ الصورة كاملة (من غير قص، والفراغ بخلفية مغبّشة)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("🖼️ شكل الخلفية")
+            .setItems(modes) { _, m -> chooseWallpaperTarget(m == 0) }
+            .show()
+    }
+
+    private fun chooseWallpaperTarget(fill: Boolean) {
         val r = needPhoto() ?: return
         val options = arrayOf("🏠 الشاشة الرئيسية", "🔒 شاشة القفل", "📱 الاتنين")
         AlertDialog.Builder(this)
-            .setTitle("🖼️ خلفية ثابتة")
+            .setTitle("🖼️ تتحط فين؟")
             .setItems(options) { _, which ->
                 val flags = when (which) {
                     0 -> WallpaperManager.FLAG_SYSTEM
                     1 -> WallpaperManager.FLAG_LOCK
                     else -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
                 }
-                showBusy("بحط الخلفية...")
+                showBusy("بحط الخلفية بجودة كاملة...")
                 worker.execute {
                     val ok = try {
                         val size = realScreenSize()
-                        val bmp = r.renderSized(size.first, size.second, true, 0.3f)
-                        WallpaperManager.getInstance(this).setBitmap(bmp, null, true, flags)
+                        val bmp = r.renderSized(size.first, size.second, fill, STILL_PHASE)
+                        val wm = WallpaperManager.getInstance(this)
+                        // ask the launcher not to stretch the picture wider than the screen
+                        try { wm.suggestDesiredDimensions(size.first, size.second) } catch (e: Throwable) {}
+                        wm.setBitmap(bmp, null, false, flags)
                         true
                     } catch (e: Throwable) {
                         false
@@ -800,9 +833,6 @@ class MainActivity : AppCompatActivity() {
             }
             .show()
     }
-
-    // ======================================================================
-    // helpers
 
     /** Full physical screen size in pixels (including status & navigation bars). */
     private fun realScreenSize(): Pair<Int, Int> {
@@ -820,6 +850,9 @@ class MainActivity : AppCompatActivity() {
     companion object {
         /** Photos are kept up to this size (longest side) for sharp results. */
         const val MAX_PHOTO = 2600
+
+        /** Animation moment used for still pictures (no light sweep over the person). */
+        const val STILL_PHASE = 0.98f
     }
 
     private fun saveToGallery(name: String, mime: String, video: Boolean, write: (OutputStream) -> Unit): Uri? {

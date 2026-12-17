@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import kotlin.math.PI
@@ -82,6 +83,19 @@ class EffectSettings {
     var popOut = false
     var particles = ParticleType.NONE
     var backdrop: Bitmap? = null   // replaces the photo background when set
+
+    // photo adjustments (tab "تعديل")
+    var brightness = 0f    // -0.4 .. 0.4
+    var contrast = 1f      // 0.6 .. 1.6
+    var saturation = 1f    // 0 .. 2
+    var warmth = 0f        // -1 .. 1 (blue .. orange)
+    var bgBlur = 0f        // 0 .. 1 (portrait-mode background blur)
+    var vignette = 0f      // 0 .. 1 (dark corners)
+
+    fun resetAdjustments() {
+        brightness = 0f; contrast = 1f; saturation = 1f; warmth = 0f; bgBlur = 0f; vignette = 0f
+        bgBright = 0.88f
+    }
 }
 
 /**
@@ -111,6 +125,12 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val bgPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private var bgPaintBright = -1f
+    private val filterKey = FloatArray(6) { Float.NaN }
+    private val bgSoftPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private var backgroundSoft: Bitmap? = null
+    private var backdropSoft: Bitmap? = null
+    private var backdropSoftFor: Bitmap? = null
+    private val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -226,22 +246,7 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
         val cx = vw / 2f
         val cy = vh / 2f
 
-        if (bgPaintBright != s.bgBright) {
-            bgPaintBright = s.bgBright
-            val b = s.bgBright
-            // brightness + a little more color and contrast so the background is not dull
-            val m = ColorMatrix().apply { setSaturation(1.15f) }
-            val k = 1.06f
-            val off = (1f - k) * 128f
-            m.postConcat(ColorMatrix(floatArrayOf(
-                k, 0f, 0f, 0f, off,
-                0f, k, 0f, 0f, off,
-                0f, 0f, k, 0f, off,
-                0f, 0f, 0f, 1f, 0f
-            )))
-            m.postConcat(ColorMatrix().apply { setScale(b, b, b, 1f) })
-            bgPaint.colorFilter = ColorMatrixColorFilter(m)
-        }
+        updateFilters(s)
 
         // 1) background (moves the opposite way, slightly zoomed so edges never show)
         canvas.save()
@@ -259,11 +264,21 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
             matrix.postScale(sc, sc)
             matrix.postTranslate(cx - backdrop.width * sc / 2f + bgShiftX, cy - backdrop.height * sc / 2f + bgShiftY)
             canvas.drawBitmap(backdrop, matrix, bgPaint)
+            if (s.bgBlur > 0.01f) {
+                val soft = softBackdrop(backdrop)
+                bgSoftPaint.alpha = (255 * s.bgBlur).toInt().coerceIn(0, 255)
+                canvas.drawBitmap(soft, matrix, bgSoftPaint)
+            }
         } else {
             val bgScale = fit * 1.09f
             matrix.postScale(bgScale, bgScale)
             matrix.postTranslate(cx - width * bgScale / 2f + bgShiftX, cy - height * bgScale / 2f + bgShiftY)
             canvas.drawBitmap(background, matrix, bgPaint)
+            if (s.bgBlur > 0.01f) {
+                val soft = backgroundSoft ?: blurApprox(background, 12).also { backgroundSoft = it }
+                bgSoftPaint.alpha = (255 * s.bgBlur).toInt().coerceIn(0, 255)
+                canvas.drawBitmap(soft, matrix, bgSoftPaint)
+            }
         }
         underPerson?.invoke(canvas, frame)
         canvas.restore()
@@ -334,6 +349,67 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
 
         // 4) particles around the person
         if (s.particles != ParticleType.NONE) drawParticles(canvas, phase, fgScale, fx, fy)
+
+        // 5) dark corners
+        if (s.vignette > 0.01f) {
+            vignettePaint.shader = RadialGradient(
+                frame.centerX(), frame.centerY(), max(dw, dh) * 0.72f,
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb((235 * s.vignette).toInt().coerceIn(0, 255), 0, 0, 0)),
+                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(frame, vignettePaint)
+        }
+    }
+
+    /** Rebuild the color filters only when a setting changed. */
+    private fun updateFilters(s: EffectSettings) {
+        if (filterKey[0] == s.bgBright && filterKey[1] == s.brightness && filterKey[2] == s.contrast &&
+            filterKey[3] == s.saturation && filterKey[4] == s.warmth
+        ) return
+        filterKey[0] = s.bgBright; filterKey[1] = s.brightness; filterKey[2] = s.contrast
+        filterKey[3] = s.saturation; filterKey[4] = s.warmth
+
+        // user adjustments (whole photo)
+        val adj = ColorMatrix().apply { setSaturation(s.saturation) }
+        val k = s.contrast
+        val off = (1f - k) * 128f + s.brightness * 255f
+        adj.postConcat(ColorMatrix(floatArrayOf(
+            k, 0f, 0f, 0f, off,
+            0f, k, 0f, 0f, off,
+            0f, 0f, k, 0f, off,
+            0f, 0f, 0f, 1f, 0f
+        )))
+        val wr = 1f + 0.12f * s.warmth
+        val wb = 1f - 0.12f * s.warmth
+        adj.postConcat(ColorMatrix().apply { setScale(wr, 1f, wb, 1f) })
+
+        // background: a little extra color/contrast, then the user adjustments, then its brightness
+        val bg = ColorMatrix().apply { setSaturation(1.15f) }
+        val bk = 1.06f
+        val boff = (1f - bk) * 128f
+        bg.postConcat(ColorMatrix(floatArrayOf(
+            bk, 0f, 0f, 0f, boff,
+            0f, bk, 0f, 0f, boff,
+            0f, 0f, bk, 0f, boff,
+            0f, 0f, 0f, 1f, 0f
+        )))
+        bg.postConcat(adj)
+        val b = s.bgBright
+        bg.postConcat(ColorMatrix().apply { setScale(b, b, b, 1f) })
+        bgPaint.colorFilter = ColorMatrixColorFilter(bg)
+        bgSoftPaint.colorFilter = ColorMatrixColorFilter(bg)
+
+        val identity = s.brightness == 0f && s.contrast == 1f && s.saturation == 1f && s.warmth == 0f
+        bitmapPaint.colorFilter = if (identity) null else ColorMatrixColorFilter(adj)
+    }
+
+    private fun softBackdrop(b: Bitmap): Bitmap {
+        val cached = backdropSoft
+        if (cached != null && backdropSoftFor === b) return cached
+        val soft = blurApprox(b, 12)
+        backdropSoft = soft
+        backdropSoftFor = b
+        return soft
     }
 
     /** Render a picture (for saving / GIF / video). Keeps the photo ratio, longest side = maxSide. */
@@ -356,6 +432,19 @@ class GlowRenderer(original: Bitmap, val foreground: Bitmap, val settings: Effec
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             c.drawColor(Color.rgb(10, 10, 18))
+            if (!fillScreen) {
+                // whole photo: fill the empty space with a soft, darker copy of the background
+                val src = settings.backdrop?.takeIf { !it.isRecycled } ?: background
+                val soft = blurApprox(src, 24)
+                val sc = max(w.toFloat() / soft.width, h.toFloat() / soft.height)
+                val m = Matrix()
+                m.postScale(sc, sc)
+                m.postTranslate((w - soft.width * sc) / 2f, (h - soft.height * sc) / 2f)
+                c.drawBitmap(soft, m, Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                    colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(0.55f, 0.55f, 0.55f, 1f) })
+                })
+                soft.recycle()
+            }
             draw(c, w.toFloat(), h.toFloat(), 0f, 0f, phase, exportMode = true)
             out
         } finally {
